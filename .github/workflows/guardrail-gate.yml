@@ -22,10 +22,15 @@ jobs:
           node-version: 22
 
       - name: Install Bob Shell
+        # The installer reads /dev/tty for package-manager selection, which
+        # hangs on a runner with no terminal. --pm npm skips that prompt.
+        # It installs via `npm install -g`, so the npm global bin goes on PATH.
         run: |
-          curl -fsSL https://bob.ibm.com/download/bobshell.sh | bash
-          echo "$HOME/.bob/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://bob.ibm.com/download/bobshell.sh | bash -s -- --pm npm
+          echo "$(npm prefix -g)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Bob is on PATH
+        run: bob --version
 
       - name: Rules-loaded smoke test
         # Fails the build if Bob did not actually load the workspace rules.

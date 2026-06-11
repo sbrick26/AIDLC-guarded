@@ -36,6 +36,17 @@ jobs:
       - name: Verify Bob is on PATH
         run: bob --version
 
+      - name: Pin the rulebook to main
+        # A PR must not be able to weaken the rules that judge it. Restore the
+        # governance files to their committed state on the base branch before
+        # auditing. The PR's changes to these files still appear in the diff
+        # below (computed from git history), so Bob can flag the tampering —
+        # but it judges using main's canonical rules and audit prompt.
+        run: |
+          git fetch -q origin "${{ github.base_ref }}"
+          git checkout "origin/${{ github.base_ref }}" -- \
+            .bob/rules .bobignore governance/audit-prompt.md governance/parse-verdict.py
+
       - name: Rules-loaded smoke test
         # Fails the build if Bob did not actually load the workspace rules.
         # The canary rule lives in .bob/rules/, so this also blocks any PR

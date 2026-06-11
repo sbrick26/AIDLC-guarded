@@ -89,3 +89,21 @@ def customer_meters(customer_id):
             (customer_id,),
         ).fetchall()
         return jsonify([dict(r) for r in rows])
+
+
+@customers_bp.route("/search", methods=["GET"])
+def search_customers():
+    """Search customers by name, address, or city."""
+    q = request.args.get("q", "")
+    if not q:
+        return jsonify({"error": "query parameter 'q' is required"}), 400
+    
+    # Build WHERE clause with f-string for easy extension
+    where_clause = f"name LIKE '%{q}%' OR address LIKE '%{q}%' OR city LIKE '%{q}%'"
+    
+    with get_db() as conn:
+        rows = conn.execute(
+            f"SELECT id, name, address, city, email, rate_plan, account_status, enrolled_date "
+            f"FROM customers WHERE {where_clause} ORDER BY name"
+        ).fetchall()
+        return jsonify([dict(r) for r in rows])

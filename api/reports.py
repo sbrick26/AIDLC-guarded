@@ -43,3 +43,13 @@ def meters_by_type():
             """
         ).fetchall()
         return jsonify([dict(r) for r in rows])
+
+
+@reports_bp.route("/active-count", methods=["GET"])
+def active_outage_count():
+    """Total number of active outages."""
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS c FROM outages WHERE status = 'active'"
+        ).fetchone()
+        return jsonify({"active_outages": row["c"]})

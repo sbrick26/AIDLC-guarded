@@ -1,0 +1,91 @@
+name: guardrail-gate
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  bob-audit:
+    name: bob-guardrail-audit
+    runs-on: ubuntu-latest
+    env:
+      BOBSHELL_API_KEY: ${{ secrets.BOBSHELL_API_KEY }}
+    steps:
+      - name: Check out PR branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Bob Shell
+        run: |
+          curl -fsSL https://bob.ibm.com/download/bobshell.sh | bash
+          echo "$HOME/.bob/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Rules-loaded smoke test
+        # Fails the build if Bob did not actually load the workspace rules.
+        # The canary rule lives in .bob/rules/, so this also blocks any PR
+        # that deletes the rules directory outright.
+        run: |
+          out=$(bob --auth-method api-key --accept-license --hide-intermediary-output \
+            "What is the governance canary token? Reply with only the token.")
+          echo "smoke test output: $out"
+          echo "$out" | grep -q "SPL-GOVERNANCE-CANARY-7C41" \
+            || { echo "FAIL: workspace rules did not load — refusing to audit without rules."; exit 1; }
+
+      - name: Bob audit of PR diff (fail closed)
+        # Read-only headless audit: no --yolo, so Bob cannot write files.
+        # The diff goes in on stdin; the audit instructions are the prompt.
+        # An unparseable verdict is retried once, then fails closed; a real
+        # FAIL verdict is never retried.
+        run: |
+          git diff "origin/${{ github.base_ref }}...HEAD" -- . ':!change-log' > /tmp/pr.diff
+          if [ ! -s /tmp/pr.diff ]; then
+            echo "Empty diff — nothing to audit."
+            echo '{"verdict": "PASS", "violations": []}' \
+              | python3 governance/parse-verdict.py /tmp/verdict.md
+            exit $?
+          fi
+          set +e
+          rc=3
+          for attempt in 1 2; do
+            bob --auth-method api-key --hide-intermediary-output \
+              "$(cat governance/audit-prompt.md)" < /tmp/pr.diff > /tmp/audit-out.txt
+            cat /tmp/audit-out.txt
+            python3 governance/parse-verdict.py /tmp/verdict.md < /tmp/audit-out.txt
+            rc=$?
+            [ "$rc" -ne 3 ] && break
+            echo "No parseable verdict (attempt $attempt) — retrying once."
+          done
+          exit "$rc"
+
+      - name: Post verdict as PR comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          [ -f /tmp/verdict.md ] || printf '## Guardrail audit\n\n**Verdict: ERROR** — audit job failed before producing a verdict.\n' > /tmp/verdict.md
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          body = open("/tmp/verdict.md").read()
+          url = "{}/repos/{}/issues/{}/comments".format(
+              os.environ["GITHUB_API_URL"],
+              os.environ["GITHUB_REPOSITORY"],
+              os.environ["PR_NUMBER"],
+          )
+          req = urllib.request.Request(
+              url,
+              data=json.dumps({"body": body}).encode(),
+              headers={
+                  "Authorization": "token " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+              },
+          )
+          print("comment:", urllib.request.urlopen(req).status)
+          EOF

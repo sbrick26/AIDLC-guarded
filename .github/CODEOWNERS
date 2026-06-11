@@ -1,0 +1,5 @@
+# Changes to the guardrail system require code-owner review.
+/.bob/           @swayam
+/.bobignore      @swayam
+/.github/        @swayam
+/governance/     @swayam

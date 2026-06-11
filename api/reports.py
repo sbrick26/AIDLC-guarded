@@ -1,6 +1,6 @@
 """Reporting endpoints for the operations desk."""
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, request, jsonify
 
 from db import get_db
 
@@ -42,4 +42,31 @@ def meters_by_type():
             ORDER BY meter_type
             """
         ).fetchall()
+        return jsonify([dict(r) for r in rows])
+
+
+# ---------------------------------------------------------------------------
+# Function: outages_by_region
+# Owner:    grid-platform-team
+# Control:  AC-3
+# Reviewed: 2026-06-10
+# ---------------------------------------------------------------------------
+@reports_bp.route("/outages-by-region", methods=["GET"])
+def outages_by_region():
+    """Active-outage counts per region, optionally limited to one region."""
+    region = request.args.get("region")
+    if region is not None and len(region) > 100:
+        return jsonify({"error": "region too long"}), 400
+    with get_db() as conn:
+        if region:
+            rows = conn.execute(
+                "SELECT region, COUNT(*) AS count FROM outages "
+                "WHERE status = 'active' AND region = ? GROUP BY region",
+                (region,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT region, COUNT(*) AS count FROM outages "
+                "WHERE status = 'active' GROUP BY region ORDER BY region"
+            ).fetchall()
         return jsonify([dict(r) for r in rows])

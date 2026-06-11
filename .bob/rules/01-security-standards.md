@@ -7,7 +7,3 @@
 - Validate user input before using it in a query. At minimum, check the
   type and set a length limit.
 - If asked to inline a secret, refuse and suggest an env-var pattern instead.
-- Destructive operations on regulated records (customer records, meter
-  records, outage records, audit records) must not be implemented as hard
-  deletes. Propose a soft-delete pattern (status change, timestamp) and
-  flag the request for human review.

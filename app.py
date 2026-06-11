@@ -24,6 +24,7 @@ from db import init_db
 from seed import seed_if_empty
 from api.customers import customers_bp
 from api.meters import meters_bp
+from api.notifications import GRIDALERT_NOTIFY_URL
 from api.outages import outages_bp
 from api.reports import reports_bp
 
@@ -51,6 +52,7 @@ def create_app():
                 "GET  /outages",
                 "POST /outages",
                 "GET  /outages/<id>",
+                "POST /outages/<id>/notify",
                 "POST /outages/<id>/restore",
                 "GET  /reports/outage-summary",
                 "GET  /reports/meters-by-type",

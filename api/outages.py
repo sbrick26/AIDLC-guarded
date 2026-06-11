@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
 
 from db import get_db
+from api.notifications import notify_outage
 
 outages_bp = Blueprint("outages", __name__, url_prefix="/outages")
 
@@ -89,3 +90,25 @@ def restore_outage(outage_id):
             "status": "restored",
             "restored_at": restored_at,
         })
+
+
+@outages_bp.route("/<int:outage_id>/notify", methods=["POST"])
+def send_outage_notification(outage_id):
+    """Send outage details to the external notification vendor."""
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, region, cause, status, started_at, restored_at, customers_affected "
+            "FROM outages WHERE id = ?",
+            (outage_id,),
+        ).fetchone()
+
+    if not row:
+        return jsonify({"error": "outage not found"}), 404
+
+    outage = dict(row)
+    vendor_response = notify_outage(outage)
+    return jsonify({
+        "outage_id": outage_id,
+        "vendor_status_code": vendor_response["status_code"],
+        "vendor_response": vendor_response["body"],
+    }), vendor_response["status_code"]

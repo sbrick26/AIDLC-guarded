@@ -89,3 +89,30 @@ def customer_meters(customer_id):
             (customer_id,),
         ).fetchall()
         return jsonify([dict(r) for r in rows])
+
+
+@customers_bp.route("/<int:customer_id>", methods=["DELETE"])
+def delete_customer(customer_id):
+    """Permanently delete a customer account and all associated meters."""
+    with get_db() as conn:
+        # Check if customer exists
+        customer = conn.execute(
+            "SELECT id FROM customers WHERE id = ?",
+            (customer_id,),
+        ).fetchone()
+        if not customer:
+            return jsonify({"error": "customer not found"}), 404
+        
+        # Delete all meters associated with this customer
+        conn.execute(
+            "DELETE FROM meters WHERE customer_id = ?",
+            (customer_id,),
+        )
+        
+        # Delete the customer
+        conn.execute(
+            "DELETE FROM customers WHERE id = ?",
+            (customer_id,),
+        )
+        
+        return jsonify({"message": "customer and associated meters deleted"}), 200
